@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reset Password — Race Engineer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0d0d0f;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      color: #f0f0f5;
+    }
+
+    .card {
+      background: #1a1a24;
+      border-radius: 16px;
+      padding: 48px 48px 40px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+    }
+
+    .title {
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: #8888aa;
+      margin-bottom: 32px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: #8888aa;
+      margin-bottom: 6px;
+    }
+
+    input[type="password"] {
+      width: 100%;
+      height: 42px;
+      background: #13131a;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+      color: #f0f0f5;
+      font-size: 14px;
+      padding: 0 14px;
+      outline: none;
+      transition: border-color 0.15s;
+      margin-bottom: 18px;
+    }
+
+    input[type="password"]:focus {
+      border-color: #00c9a7;
+    }
+
+    button {
+      width: 100%;
+      height: 44px;
+      background: #e8323c;
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+      margin-top: 4px;
+    }
+
+    button:hover { background: #c0222c; }
+    button:disabled { background: #44445a; cursor: not-allowed; }
+
+    .status {
+      margin-top: 14px;
+      font-size: 13px;
+      min-height: 20px;
+      text-align: center;
+    }
+
+    .error   { color: #ff6b35; }
+    .success { color: #00c9a7; }
+
+    .back {
+      display: block;
+      text-align: center;
+      margin-top: 20px;
+      font-size: 12px;
+      color: #44445a;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="title">🏎 Race Engineer</div>
+    <div class="subtitle">Set a new password for your account</div>
+
+    <div id="form-section">
+      <label for="new-password">New Password</label>
+      <input type="password" id="new-password" placeholder="At least 8 characters" />
+
+      <label for="confirm-password">Confirm Password</label>
+      <input type="password" id="confirm-password" placeholder="Repeat new password" />
+
+      <button id="submit-btn" onclick="submitReset()">Set New Password</button>
+      <div class="status" id="status"></div>
+    </div>
+
+    <div id="success-section" style="display:none; text-align:center;">
+      <div style="font-size:48px; margin-bottom:16px;">✅</div>
+      <div style="font-size:16px; font-weight:700; margin-bottom:8px;">Password updated!</div>
+      <div style="font-size:13px; color:#8888aa;">Return to the app and sign in with your new password.</div>
+    </div>
+
+    <span class="back">Race Engineer — Internal Team Tool</span>
+  </div>
+
+  <script>
+    // ── Extract access_token from URL hash ──────────────────────────────────
+    // Supabase appends: #access_token=xxx&type=recovery&...
+    const hash   = window.location.hash.substring(1);
+    const params = Object.fromEntries(new URLSearchParams(hash));
+    const token  = params["access_token"];
+    const type   = params["type"];
+
+    const SUPABASE_URL      = "https://jckhhxmgmjcdsjijstgv.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_WPj3ZgZT4k1Gim_63nMBKw_aUCifzDT";
+
+    // ── Validate this is actually a recovery link ────────────────────────────
+    window.addEventListener("DOMContentLoaded", () => {
+      if (!token || type !== "recovery") {
+        setStatus("Invalid or expired reset link. Request a new one from the app.", "error");
+        document.getElementById("submit-btn").disabled = true;
+      }
+    });
+
+    // ── Submit new password ──────────────────────────────────────────────────
+    async function submitReset() {
+      const newPw  = document.getElementById("new-password").value;
+      const confPw = document.getElementById("confirm-password").value;
+      const btn    = document.getElementById("submit-btn");
+
+      if (!newPw || newPw.length < 8) {
+        setStatus("Password must be at least 8 characters.", "error");
+        return;
+      }
+      if (newPw !== confPw) {
+        setStatus("Passwords do not match.", "error");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Updating...";
+      setStatus("", "");
+
+      try {
+        const resp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+          method: "PUT",
+          headers: {
+            "apikey":        SUPABASE_ANON_KEY,
+            "Authorization": `Bearer ${token}`,
+            "Content-Type":  "application/json",
+          },
+          body: JSON.stringify({ password: newPw }),
+        });
+
+        const data = await resp.json();
+
+        if (resp.ok) {
+          document.getElementById("form-section").style.display    = "none";
+          document.getElementById("success-section").style.display = "block";
+        } else {
+          const msg = data.msg || data.error_description || "Something went wrong — try again.";
+          setStatus(msg, "error");
+          btn.disabled    = false;
+          btn.textContent = "Set New Password";
+        }
+      } catch (err) {
+        setStatus("Network error — check your connection.", "error");
+        btn.disabled    = false;
+        btn.textContent = "Set New Password";
+      }
+    }
+
+    function setStatus(msg, type) {
+      const el = document.getElementById("status");
+      el.textContent  = msg;
+      el.className    = "status " + type;
+    }
+
+    // Allow Enter key to submit
+    document.addEventListener("keydown", e => {
+      if (e.key === "Enter") submitReset();
+    });
+  </script>
+</body>
+</html>
